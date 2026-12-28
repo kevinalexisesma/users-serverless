@@ -7,11 +7,14 @@ import org.junit.jupiter.api.Test;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class DeleteUserHandlerTest {
 
-    private final DeleteUserHandler handler = new DeleteUserHandler();
+    private final InMemoryDynamoDbClient client = new InMemoryDynamoDbClient("1");
+    private final DeleteUserHandler handler = new DeleteUserHandler(new UserStore(client, "users"));
 
     private APIGatewayV2HTTPResponse delete(String id) {
         return handler.handleRequest(APIGatewayV2HTTPEvent.builder()
@@ -25,6 +28,12 @@ class DeleteUserHandlerTest {
 
         assertEquals(204, response.getStatusCode());
         assertNull(response.getBody());
+        assertTrue(client.items().isEmpty());
+    }
+
+    @Test
+    void shouldBuildFromEnvironment() {
+        assertNotNull(new DeleteUserHandler());
     }
 
     @Test

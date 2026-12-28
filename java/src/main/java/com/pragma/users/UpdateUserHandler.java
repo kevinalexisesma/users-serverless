@@ -15,6 +15,16 @@ public class UpdateUserHandler implements RequestHandler<APIGatewayV2HTTPEvent, 
     private static final Gson GSON = new Gson();
     private static final String REQUIRED_FIELDS = "Name and email are required";
 
+    private final UserStore store;
+
+    public UpdateUserHandler() {
+        this(UserStore.fromEnvironment());
+    }
+
+    UpdateUserHandler(UserStore store) {
+        this.store = store;
+    }
+
     @Override
     public APIGatewayV2HTTPResponse handleRequest(APIGatewayV2HTTPEvent event, Context context) {
         String id = event.getPathParameters().get("id");
@@ -32,9 +42,10 @@ public class UpdateUserHandler implements RequestHandler<APIGatewayV2HTTPEvent, 
         }
     }
 
-    private static APIGatewayV2HTTPResponse update(String id, UserRequest request) {
-        return UserStore.exists(id)
-                ? ApiResponse.json(HttpURLConnection.HTTP_OK, new User(id, request.name(), request.email()))
+    private APIGatewayV2HTTPResponse update(String id, UserRequest request) {
+        User user = new User(id, request.name(), request.email());
+        return store.update(user)
+                ? ApiResponse.json(HttpURLConnection.HTTP_OK, user)
                 : ApiResponse.userNotFound();
     }
 }
