@@ -80,3 +80,31 @@ resources:
         KeySchema:
           - AttributeName: id
             KeyType: HASH
+        ResourcePolicy:
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Deny
+                Principal: "*"
+                Action:
+                  - dynamodb:BatchGetItem
+                  - dynamodb:BatchWriteItem
+                  - dynamodb:ConditionCheckItem
+                  - dynamodb:DeleteItem
+                  - dynamodb:GetItem
+                  - dynamodb:PartiQLDelete
+                  - dynamodb:PartiQLInsert
+                  - dynamodb:PartiQLSelect
+                  - dynamodb:PartiQLUpdate
+                  - dynamodb:PutItem
+                  - dynamodb:Query
+                  - dynamodb:Scan
+                  - dynamodb:UpdateItem
+                Resource: !Sub arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/users
+                Condition:
+                  ArnNotEquals:
+                    aws:PrincipalArn:
+                      - !Sub arn:aws:iam::${AWS::AccountId}:role/${self:service}-${sls:stage}-getUser-${aws:region}-lambdaRole
+                      - !Sub arn:aws:iam::${AWS::AccountId}:role/${self:service}-${sls:stage}-createUser-${aws:region}-lambdaRole
+                      - !Sub arn:aws:iam::${AWS::AccountId}:role/${self:service}-${sls:stage}-updateUser-${aws:region}-lambdaRole
+                      - !Sub arn:aws:iam::${AWS::AccountId}:role/${self:service}-${sls:stage}-deleteUser-${aws:region}-lambdaRole
