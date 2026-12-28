@@ -1,0 +1,47 @@
+service: users-serverless
+frameworkVersion: "3"
+
+provider:
+  name: aws
+  region: us-east-2
+  memorySize: 512
+  timeout: 10
+  logRetentionInDays: 7
+  httpApi:
+    name: users-api
+
+package:
+  individually: true
+
+functions:
+  getUser:
+    handler: node/src/getUser.handler
+    runtime: nodejs24.x
+    package:
+      patterns: ["!**", "node/src/**"]
+    events:
+      - httpApi: GET /api/v1/users/{id}
+
+  createUser:
+    handler: node/src/createUser.handler
+    runtime: nodejs24.x
+    package:
+      patterns: ["!**", "node/src/**"]
+    events:
+      - httpApi: POST /api/v1/users
+
+  updateUser:
+    handler: com.pragma.users.UpdateUserHandler
+    runtime: java25
+    package:
+      artifact: java/build/distributions/users-lambda.zip
+    events:
+      - httpApi: PUT /api/v1/users/{id}
+
+  deleteUser:
+    handler: com.pragma.users.DeleteUserHandler
+    runtime: java25
+    package:
+      artifact: java/build/distributions/users-lambda.zip
+    events:
+      - httpApi: DELETE /api/v1/users/{id}
