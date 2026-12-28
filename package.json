@@ -1,0 +1,11 @@
+{
+  "name": "users-serverless",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "test": "node --test --experimental-test-coverage \"node/test/*.test.mjs\""
+  },
+  "devDependencies": {
+    "serverless": "3.40.0"
+  }
+}
