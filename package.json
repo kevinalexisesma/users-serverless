@@ -3,9 +3,12 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "test": "node --test --experimental-test-coverage \"node/test/*.test.mjs\""
+    "test": "node --test --import ./node/test/setup.mjs --experimental-test-coverage \"node/test/*.test.mjs\""
   },
   "devDependencies": {
-    "serverless": "3.40.0"
+    "@aws-sdk/client-dynamodb": "3.1197.0",
+    "@aws-sdk/lib-dynamodb": "3.1197.0",
+    "serverless": "3.40.0",
+    "serverless-iam-roles-per-function": "3.2.0"
   }
 }

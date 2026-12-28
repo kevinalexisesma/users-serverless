@@ -1,6 +1,6 @@
 # users-serverless
 
-API de usuarios con 1 API Gateway y 4 lambdas, desplegada con Serverless Framework v3. Los usuarios están quemados en memoria.
+API de usuarios con 1 API Gateway y 4 lambdas, desplegada con Serverless Framework v3. Los usuarios se guardan en DynamoDB y cada lambda tiene su propio rol, con una sola acción permitida sobre la tabla.
 
 | Endpoint | Lambda | Respuestas |
 |---|---|---|
