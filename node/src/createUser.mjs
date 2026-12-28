@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { constants } from 'node:http2';
 import { jsonResponse } from './response.mjs';
+import { enqueueUserCreated } from './usersQueue.mjs';
 import { saveUser } from './usersTable.mjs';
 
 const parseBody = (body) => {
@@ -20,5 +21,6 @@ export const handler = async (event) => {
   }
   const user = { id: randomUUID(), name, email };
   await saveUser(user);
+  await enqueueUserCreated(user);
   return jsonResponse(constants.HTTP_STATUS_CREATED, user);
 };

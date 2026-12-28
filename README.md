@@ -1,6 +1,8 @@
 # users-serverless
 
-API de usuarios con 1 API Gateway y 4 lambdas, desplegada con Serverless Framework v3. Los usuarios se guardan en DynamoDB y cada lambda tiene su propio rol, con una sola acción permitida sobre la tabla.
+API de usuarios con 1 API Gateway y 5 lambdas, desplegada con Serverless Framework v3. Los usuarios se guardan en DynamoDB y cada lambda tiene su propio rol, con una sola acción permitida sobre la tabla.
+
+Al crear un usuario, `createUser` envía un mensaje a la cola `users-created`. La lambda `sendEmails` lo recibe y publica en el tema `user-emails`, que envía el correo a sus suscritos. La suscripción se crea a mano en la consola de SNS. Tras 3 fallos, el mensaje pasa a `users-created-dlq`.
 
 | Endpoint | Lambda | Respuestas |
 |---|---|---|
