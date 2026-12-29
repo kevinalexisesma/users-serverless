@@ -31,3 +31,16 @@ npx serverless deploy
 ```
 
 Para borrar todo: `npx serverless remove`.
+
+## Desplegar con CloudFormation, sin Serverless
+
+`cloudformation/template.yaml` crea lo mismo en una pila aparte, `users-cloudformation`. También necesita antes `./gradlew build`. El bucket guarda el código de las lambdas y se crea una sola vez.
+
+```bash
+BUCKET=users-cloudformation-$(aws sts get-caller-identity --query Account --output text)
+aws s3 mb s3://$BUCKET
+aws cloudformation package --template-file cloudformation/template.yaml --s3-bucket $BUCKET --output-template-file cloudformation/packaged.yaml
+aws cloudformation deploy --template-file cloudformation/packaged.yaml --stack-name users-cloudformation --capabilities CAPABILITY_IAM
+```
+
+Para borrar todo: `aws cloudformation delete-stack --stack-name users-cloudformation` y `aws s3 rb s3://$BUCKET --force`.

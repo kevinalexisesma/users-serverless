@@ -1,0 +1,484 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Users API with DynamoDB, SQS and SNS
+
+Resources:
+  UsersApi:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      Name: !Sub ${AWS::StackName}-api
+      ProtocolType: HTTP
+
+  UsersApiStage:
+    Type: AWS::ApiGatewayV2::Stage
+    Properties:
+      ApiId: !Ref UsersApi
+      StageName: $default
+      AutoDeploy: true
+
+  GetUserLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-getUser
+      RetentionInDays: 7
+
+  GetUserRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+
+  GetUserRolePolicy:
+    Type: AWS::IAM::RolePolicy
+    Properties:
+      RoleName: !Ref GetUserRole
+      PolicyName: getUser
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Action:
+              - logs:CreateLogStream
+              - logs:PutLogEvents
+            Resource: !GetAtt GetUserLogGroup.Arn
+          - Effect: Allow
+            Action: dynamodb:GetItem
+            Resource: !GetAtt UsersTable.Arn
+
+  GetUserFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub ${AWS::StackName}-getUser
+      Runtime: nodejs24.x
+      Handler: getUser.handler
+      Code: ../node/src
+      MemorySize: 512
+      Timeout: 10
+      Role: !GetAtt GetUserRole.Arn
+      LoggingConfig:
+        LogGroup: !Ref GetUserLogGroup
+      Environment:
+        Variables:
+          USERS_TABLE: !Ref UsersTable
+
+  GetUserIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref UsersApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !GetAtt GetUserFunction.Arn
+      PayloadFormatVersion: "2.0"
+
+  GetUserRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref UsersApi
+      RouteKey: GET /api/v1/users/{id}
+      Target: !Sub integrations/${GetUserIntegration}
+
+  GetUserPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref GetUserFunction
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${UsersApi}/*
+
+  CreateUserLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-createUser
+      RetentionInDays: 7
+
+  CreateUserRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+
+  CreateUserRolePolicy:
+    Type: AWS::IAM::RolePolicy
+    Properties:
+      RoleName: !Ref CreateUserRole
+      PolicyName: createUser
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Action:
+              - logs:CreateLogStream
+              - logs:PutLogEvents
+            Resource: !GetAtt CreateUserLogGroup.Arn
+          - Effect: Allow
+            Action: dynamodb:PutItem
+            Resource: !GetAtt UsersTable.Arn
+          - Effect: Allow
+            Action: sqs:SendMessage
+            Resource: !GetAtt UsersCreatedQueue.Arn
+
+  CreateUserFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub ${AWS::StackName}-createUser
+      Runtime: nodejs24.x
+      Handler: createUser.handler
+      Code: ../node/src
+      MemorySize: 512
+      Timeout: 10
+      Role: !GetAtt CreateUserRole.Arn
+      LoggingConfig:
+        LogGroup: !Ref CreateUserLogGroup
+      Environment:
+        Variables:
+          USERS_TABLE: !Ref UsersTable
+          USERS_CREATED_QUEUE_URL: !Ref UsersCreatedQueue
+
+  CreateUserIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref UsersApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !GetAtt CreateUserFunction.Arn
+      PayloadFormatVersion: "2.0"
+
+  CreateUserRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref UsersApi
+      RouteKey: POST /api/v1/users
+      Target: !Sub integrations/${CreateUserIntegration}
+
+  CreateUserPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref CreateUserFunction
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${UsersApi}/*
+
+  UpdateUserLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-updateUser
+      RetentionInDays: 7
+
+  UpdateUserRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+
+  UpdateUserRolePolicy:
+    Type: AWS::IAM::RolePolicy
+    Properties:
+      RoleName: !Ref UpdateUserRole
+      PolicyName: updateUser
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Action:
+              - logs:CreateLogStream
+              - logs:PutLogEvents
+            Resource: !GetAtt UpdateUserLogGroup.Arn
+          - Effect: Allow
+            Action: dynamodb:PutItem
+            Resource: !GetAtt UsersTable.Arn
+
+  UpdateUserFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub ${AWS::StackName}-updateUser
+      Runtime: java25
+      Handler: com.pragma.users.UpdateUserHandler
+      Code: ../java/build/distributions/users-lambda.zip
+      MemorySize: 512
+      Timeout: 10
+      Role: !GetAtt UpdateUserRole.Arn
+      LoggingConfig:
+        LogGroup: !Ref UpdateUserLogGroup
+      Environment:
+        Variables:
+          USERS_TABLE: !Ref UsersTable
+
+  UpdateUserIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref UsersApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !GetAtt UpdateUserFunction.Arn
+      PayloadFormatVersion: "2.0"
+
+  UpdateUserRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref UsersApi
+      RouteKey: PUT /api/v1/users/{id}
+      Target: !Sub integrations/${UpdateUserIntegration}
+
+  UpdateUserPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref UpdateUserFunction
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${UsersApi}/*
+
+  DeleteUserLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-deleteUser
+      RetentionInDays: 7
+
+  DeleteUserRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+
+  DeleteUserRolePolicy:
+    Type: AWS::IAM::RolePolicy
+    Properties:
+      RoleName: !Ref DeleteUserRole
+      PolicyName: deleteUser
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Action:
+              - logs:CreateLogStream
+              - logs:PutLogEvents
+            Resource: !GetAtt DeleteUserLogGroup.Arn
+          - Effect: Allow
+            Action: dynamodb:DeleteItem
+            Resource: !GetAtt UsersTable.Arn
+
+  DeleteUserFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub ${AWS::StackName}-deleteUser
+      Runtime: java25
+      Handler: com.pragma.users.DeleteUserHandler
+      Code: ../java/build/distributions/users-lambda.zip
+      MemorySize: 512
+      Timeout: 10
+      Role: !GetAtt DeleteUserRole.Arn
+      LoggingConfig:
+        LogGroup: !Ref DeleteUserLogGroup
+      Environment:
+        Variables:
+          USERS_TABLE: !Ref UsersTable
+
+  DeleteUserIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref UsersApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !GetAtt DeleteUserFunction.Arn
+      PayloadFormatVersion: "2.0"
+
+  DeleteUserRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref UsersApi
+      RouteKey: DELETE /api/v1/users/{id}
+      Target: !Sub integrations/${DeleteUserIntegration}
+
+  DeleteUserPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref DeleteUserFunction
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${UsersApi}/*
+
+  SendEmailsLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-sendEmails
+      RetentionInDays: 7
+
+  SendEmailsRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+
+  SendEmailsRolePolicy:
+    Type: AWS::IAM::RolePolicy
+    Properties:
+      RoleName: !Ref SendEmailsRole
+      PolicyName: sendEmails
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Action:
+              - logs:CreateLogStream
+              - logs:PutLogEvents
+            Resource: !GetAtt SendEmailsLogGroup.Arn
+          - Effect: Allow
+            Action:
+              - sqs:DeleteMessage
+              - sqs:GetQueueAttributes
+              - sqs:ReceiveMessage
+            Resource: !GetAtt UsersCreatedQueue.Arn
+          - Effect: Allow
+            Action: sns:Publish
+            Resource: !Ref UserEmailsTopic
+
+  SendEmailsFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub ${AWS::StackName}-sendEmails
+      Runtime: nodejs24.x
+      Handler: sendEmails.handler
+      Code: ../node/src
+      MemorySize: 512
+      Timeout: 10
+      Role: !GetAtt SendEmailsRole.Arn
+      LoggingConfig:
+        LogGroup: !Ref SendEmailsLogGroup
+      Environment:
+        Variables:
+          USER_EMAILS_TOPIC_ARN: !Ref UserEmailsTopic
+
+  SendEmailsEventSourceMapping:
+    Type: AWS::Lambda::EventSourceMapping
+    DependsOn: SendEmailsRolePolicy
+    Properties:
+      FunctionName: !Ref SendEmailsFunction
+      EventSourceArn: !GetAtt UsersCreatedQueue.Arn
+      BatchSize: 1
+
+  UsersTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub ${AWS::StackName}-users
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: id
+          KeyType: HASH
+      ResourcePolicy:
+        PolicyDocument:
+          Version: "2012-10-17"
+          Statement:
+            - Effect: Deny
+              Principal: "*"
+              Action:
+                - dynamodb:BatchGetItem
+                - dynamodb:BatchWriteItem
+                - dynamodb:ConditionCheckItem
+                - dynamodb:DeleteItem
+                - dynamodb:GetItem
+                - dynamodb:PartiQLDelete
+                - dynamodb:PartiQLInsert
+                - dynamodb:PartiQLSelect
+                - dynamodb:PartiQLUpdate
+                - dynamodb:PutItem
+                - dynamodb:Query
+                - dynamodb:Scan
+                - dynamodb:UpdateItem
+              Resource: !Sub arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${AWS::StackName}-users
+              Condition:
+                ArnNotEquals:
+                  aws:PrincipalArn:
+                    - !GetAtt GetUserRole.Arn
+                    - !GetAtt CreateUserRole.Arn
+                    - !GetAtt UpdateUserRole.Arn
+                    - !GetAtt DeleteUserRole.Arn
+
+  UsersCreatedDeadLetterQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub ${AWS::StackName}-created-dlq
+      MessageRetentionPeriod: 1209600
+
+  UsersCreatedQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub ${AWS::StackName}-created
+      VisibilityTimeout: 60
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt UsersCreatedDeadLetterQueue.Arn
+        maxReceiveCount: 3
+
+  UsersCreatedQueuePolicy:
+    Type: AWS::SQS::QueuePolicy
+    Properties:
+      Queues:
+        - !Ref UsersCreatedQueue
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Deny
+            Principal: "*"
+            Action: sqs:SendMessage
+            Resource: !GetAtt UsersCreatedQueue.Arn
+            Condition:
+              ArnNotEquals:
+                aws:PrincipalArn: !GetAtt CreateUserRole.Arn
+          - Effect: Deny
+            Principal: "*"
+            Action:
+              - sqs:ChangeMessageVisibility
+              - sqs:DeleteMessage
+              - sqs:ReceiveMessage
+            Resource: !GetAtt UsersCreatedQueue.Arn
+            Condition:
+              ArnNotEquals:
+                aws:PrincipalArn: !GetAtt SendEmailsRole.Arn
+
+  UserEmailsTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Sub ${AWS::StackName}-emails
+
+  UserEmailsTopicPolicy:
+    Type: AWS::SNS::TopicPolicy
+    Properties:
+      Topics:
+        - !Ref UserEmailsTopic
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Deny
+            Principal: "*"
+            Action: sns:Publish
+            Resource: !Ref UserEmailsTopic
+            Condition:
+              ArnNotEquals:
+                aws:PrincipalArn: !GetAtt SendEmailsRole.Arn
+
+Outputs:
+  ApiUrl:
+    Value: !GetAtt UsersApi.ApiEndpoint
+  UserEmailsTopicArn:
+    Value: !Ref UserEmailsTopic
